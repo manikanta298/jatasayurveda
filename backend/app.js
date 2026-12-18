@@ -17,6 +17,7 @@ app.set("trust proxy", 1);
 
 // Health endpoints are mounted first: no CORS/origin checks, rate limits or
 // request logging, and they respond even while the DB is still connecting.
+app.get("/status", require("./utils/statusPage"));
 app.get("/healthz", health.liveness);
 app.get("/readyz", health.readiness);
 app.get("/metrics", (req, res, next) => {

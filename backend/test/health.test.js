@@ -34,5 +34,23 @@ test("health endpoints respond without a database", async () => {
   }
 });
 
+test("status dashboard is served as HTML", async () => {
+  const server = app.listen(0);
+  try {
+    const res = await new Promise((resolve, reject) =>
+      http.get({ port: server.address().port, path: "/status" }, (r) => {
+        let b = "";
+        r.on("data", (c) => (b += c));
+        r.on("end", () => resolve({ status: r.statusCode, type: r.headers["content-type"], body: b }));
+      }).on("error", reject)
+    );
+    assert.equal(res.status, 200);
+    assert.match(res.type, /text\/html/);
+    assert.match(res.body, /JATA API Status/);
+  } finally {
+    server.close();
+  }
+});
+
 // Agenda/mongo handles keep the process alive; exit once assertions are done.
 test.after(() => setTimeout(() => process.exit(process.exitCode || 0), 100).unref());

@@ -7,12 +7,27 @@ const rateLimit = require("express-rate-limit");
 const mongoSanitize = require("express-mongo-sanitize");
 
 const routes = require("./routes");
+const health = require("./utils/health");
 const verifyOrigin = require("./middleware/verifyOrigin");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
 const app = express();
 
 app.set("trust proxy", 1);
+
+// Health endpoints are mounted first: no CORS/origin checks, rate limits or
+// request logging, and they respond even while the DB is still connecting.
+app.get("/status", require("./utils/statusPage"));
+app.get("/healthz", health.liveness);
+app.get("/readyz", health.readiness);
+app.get("/metrics", (req, res, next) => {
+  // Diagnostics expose internals; require a token in production.
+  const token = process.env.METRICS_TOKEN;
+  if (process.env.NODE_ENV === "production" && (!token || req.get("x-metrics-token") !== token)) {
+    return res.status(404).end();
+  }
+  return health.metrics(req, res, next);
+});
 
 // Keep all known production/staging frontend origins trusted. CLIENT_URL can
 // still add additional trusted origins as a comma-separated list.

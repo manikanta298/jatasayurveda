@@ -6,8 +6,10 @@ const Agenda = require("agenda");
 // this queue exists to take the SMTP round-trip off the request/response
 // cycle, not to introduce a long delay.
 const agenda = new Agenda({
-  db: { address: process.env.MONGO_URI, collection: "agendaJobs" },
   processEvery: "5 seconds",
+  // Agenda keeps its own Mongo connection; bound how long it may wait so a slow
+  // cluster can't hang the (background) job-queue startup indefinitely.
+  db: { address: process.env.MONGO_URI, collection: "agendaJobs", options: { serverSelectionTimeoutMS: 8000, connectTimeoutMS: 8000 } },
   maxConcurrency: 5,
 });
 
@@ -28,4 +30,8 @@ async function startAgenda() {
   console.log("[agenda] Background job queue started");
 }
 
-module.exports = { agenda, startAgenda };
+async function stopAgenda() {
+  await agenda.stop();
+}
+
+module.exports = { agenda, startAgenda, stopAgenda };

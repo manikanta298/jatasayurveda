@@ -62,6 +62,9 @@ const orderSchema = new mongoose.Schema(
     gatewayRequestHash: { type: String },
     customer: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", default: null },
     paymentStatus: { type: String, enum: ["pending", "paid", "collected"], default: "pending" },
+    // Set when the order is confirmed (COD confirmed, or online payment verified).
+    // Drives the admin new-order alert; pending/failed payments never get one.
+    placedAt: { type: Date, default: null },
     paidAt: { type: Date },
     collectedAt: { type: Date },
     collectedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
@@ -73,6 +76,7 @@ const orderSchema = new mongoose.Schema(
 
 orderSchema.index({ customerEmail: 1 });
 orderSchema.index({ status: 1 });
+orderSchema.index({ placedAt: 1 });
 orderSchema.index({ customer: 1 });
 
 module.exports = mongoose.model("Order", orderSchema);

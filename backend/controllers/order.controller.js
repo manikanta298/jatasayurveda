@@ -19,6 +19,8 @@ async function finalizeOrderPayment({ order, verified, session }) {
   }
 
   order.status = verified.finalStatus;
+  const confirmed = verified.paid || verified.finalStatus === "processing"; // online paid, or COD confirmed
+  if (confirmed) order.placedAt = new Date();
   if (verified.paid) {
     order.paidAt = new Date();
     order.paymentStatus = "paid";
@@ -30,7 +32,9 @@ async function finalizeOrderPayment({ order, verified, session }) {
   });
   await order.save({ session });
 
-  if (!verified.paid) return order;
+  // Rejected/cancelled payments stop here. COD orders (confirmed but not yet paid)
+  // continue: they must still reserve stock, count the coupon and alert staff.
+  if (!confirmed) return order;
 
   for (const item of order.items) {
     const updated = await Product.updateOne(
@@ -52,7 +56,7 @@ async function finalizeOrderPayment({ order, verified, session }) {
       {
         type: "new_order",
         title: `New order ${order.orderNumber}`,
-        message: `${order.customerName} placed an order for ₹${(order.totalPaise / 100).toFixed(2)}`,
+        message: `${order.customerName} (${order.customerPhone}) placed a ${order.paymentMethod === "cod" ? "Cash on Delivery" : "paid"} order for ₹${(order.totalPaise / 100).toFixed(2)}`,
         link: `/admin/orders/${order._id}`,
         recipientRoles: ["admin", "order_manager"],
       },
@@ -259,6 +263,35 @@ const listMyOrders = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, orders);
 });
 
+// GET /api/v1/orders/admin/alerts?after=<ISO date>
+// Confirmed orders placed after the given time, oldest first. Polled by the admin
+// panel to ring the alert and show the customer's number to the receptionist.
+const newOrderAlerts = asyncHandler(async (req, res) => {
+  const after = new Date(String(req.query.after || ""));
+  if (Number.isNaN(after.getTime())) throw new ApiError(400, "A valid 'after' date is required");
+  const orders = await Order.find({ placedAt: { $gt: after } })
+    .sort("placedAt")
+    .limit(20)
+    .select("orderNumber customerName customerPhone totalPaise paymentMethod paymentStatus placedAt items shippingAddress notes");
+  return sendSuccess(
+    res,
+    200,
+    orders.map((o) => ({
+      id: o._id,
+      orderNumber: o.orderNumber,
+      customerName: o.customerName,
+      customerPhone: o.customerPhone,
+      totalPaise: o.totalPaise,
+      paymentMethod: o.paymentMethod,
+      paymentStatus: o.paymentStatus,
+      placedAt: o.placedAt,
+      itemCount: o.items.reduce((n, i) => n + i.quantity, 0),
+      address: [o.shippingAddress?.line1, o.shippingAddress?.city, o.shippingAddress?.pincode].filter(Boolean).join(", "),
+      notes: o.notes || "",
+    }))
+  );
+});
+
 const listOrders = asyncHandler(async (req, res) => {
   const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
@@ -307,4 +340,4 @@ const updatePaymentStatus = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, order);
 });
 
-module.exports = { paymentMethods, iciciDiagnostics, createOrder, verifyPayment, iciciStart, iciciReturn, iciciAdvice, getByOrderNumber, listOrders, getOrderById, updateOrderStatus, updatePaymentStatus, listMyOrders };
+module.exports = { paymentMethods, iciciDiagnostics, createOrder, verifyPayment, iciciStart, iciciReturn, iciciAdvice, getByOrderNumber, newOrderAlerts, listOrders, getOrderById, updateOrderStatus, updatePaymentStatus, listMyOrders };

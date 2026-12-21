@@ -9,6 +9,7 @@ const state = {
   admin: "pending", // pending | ok | failed
   agenda: "pending", // pending | ok | failed
   smtp: "pending", // pending | ok | failed | skipped
+  captcha: "disabled", // enforced | disabled (no TURNSTILE_SECRET_KEY)
   timings: {}, // phase -> ms since process start
 };
 
@@ -51,7 +52,7 @@ async function readiness(req, res) {
   res.status(ready ? 200 : 503).json({
     status: ready ? "ready" : "not_ready",
     db,
-    startup: { db: state.db, admin: state.admin, agenda: state.agenda, smtp: state.smtp },
+    startup: { db: state.db, admin: state.admin, agenda: state.agenda, smtp: state.smtp, captcha: state.captcha },
   });
 }
 

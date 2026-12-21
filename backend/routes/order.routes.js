@@ -5,6 +5,7 @@ const customerAuth = require("../middleware/customerAuth");
 const { protectCustomer, identifyCustomer } = customerAuth;
 const validate = require("../middleware/validate");
 const { createOrder, verifyPayment } = require("../validators/schemas");
+const { verifyCaptcha } = require("../middleware/verifyCaptcha");
 const controller = require("../controllers/order.controller");
 const { iciciRedirect } = require("../controllers/icici.redirect.controller");
 
@@ -16,12 +17,13 @@ router.get("/payment-methods", controller.paymentMethods);
 // Checkout accepts both authenticated customers and guests. identifyCustomer
 // attaches req.customer when a valid session is available, without blocking
 // the order when a browser cannot persist a cross-origin cookie.
-router.post("/", checkoutLimiter, identifyCustomer, validate(createOrder), controller.createOrder);
+router.post("/", checkoutLimiter, identifyCustomer, validate(createOrder), verifyCaptcha, controller.createOrder);
 router.post("/verify", checkoutLimiter, validate(verifyPayment), controller.verifyPayment);
 router.get("/my", protectCustomer, controller.listMyOrders);
 
 // Keep fixed admin paths before /:orderNumber so /admin/* is not interpreted
 // as a customer order number.
+router.get("/admin/alerts", ...adminGuard, controller.newOrderAlerts);
 router.get("/admin/all", ...adminGuard, controller.listOrders);
 router.get("/admin/:id", ...adminGuard, controller.getOrderById);
 router.patch("/admin/:id/status", ...adminGuard, controller.updateOrderStatus);

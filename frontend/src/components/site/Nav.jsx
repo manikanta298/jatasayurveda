@@ -123,12 +123,12 @@ export function SiteNav() {
               <Link to="/products">Shop Now</Link>
             </Button>
             <CartButton count={count} />
-            <ProfileMenu customer={customer} onLogin={() => openAuth("login")} onRegister={() => openAuth("register")} onLogout={logout} />
+            <ProfileMenu customer={customer} onLogin={() => openAuth("login")} onLogout={logout} />
           </div>
 
           <div className="flex items-center gap-2 xl:hidden">
             <CartButton count={count} />
-            <ProfileMenu customer={customer} onLogin={() => openAuth("login")} onRegister={() => openAuth("register")} onLogout={logout} />
+            <ProfileMenu customer={customer} onLogin={() => openAuth("login")} onLogout={logout} />
             <button
               type="button"
               aria-label={open ? "Close menu" : "Open menu"}
@@ -207,7 +207,7 @@ export function SiteNav() {
   );
 }
 
-function ProfileMenu({ customer, onLogin, onRegister, onLogout }) {
+function ProfileMenu({ customer, onLogin, onLogout }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -234,7 +234,6 @@ function ProfileMenu({ customer, onLogin, onRegister, onLogout }) {
             <DropdownMenuLabel>Your account</DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={onLogin}>Log in</DropdownMenuItem>
-            <DropdownMenuItem onClick={onRegister}>Sign up</DropdownMenuItem>
           </>
         )}
       </DropdownMenuContent>

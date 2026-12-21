@@ -78,15 +78,7 @@ const createOrder = Joi.object({
   cartItems: Joi.array().items(cartItem).min(1).required(),
   couponCode: Joi.string().trim().uppercase().allow("", null).optional(),
   notes: Joi.string().trim().allow("").max(1000).optional(),
-  paymentMethod: Joi.string().trim().optional(),
-});
-
-// The browser verification endpoint is retained only for COD. ICICI Standard
-// Mode is completed by the signed browser return / Payment Advice and a
-// server-side STATUS check, so it must never be finalized through this API.
-const verifyPayment = Joi.object({
-  paymentMethod: Joi.string().valid("cod").required(),
-  gatewayOrderId: Joi.string().trim().required(),
+  paymentMethod: Joi.string().trim().valid("icici").optional(),
 });
 
 module.exports = {
@@ -94,5 +86,4 @@ module.exports = {
   customerLogin,
   contactSubmit,
   createOrder,
-  verifyPayment,
 };

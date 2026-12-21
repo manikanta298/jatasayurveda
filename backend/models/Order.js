@@ -53,6 +53,7 @@ const orderSchema = new mongoose.Schema(
       enum: ["created", "paid", "processing", "shipped", "delivered", "cancelled", "refunded"],
       default: "created",
     },
+    // "cod" is legacy: kept only so historical orders still load. New orders are online-only.
     paymentMethod: { type: String, enum: ["cod", "icici"], default: "icici" },
     gatewayOrderId: { type: String, unique: true, sparse: true },
     gatewayPaymentId: { type: String, unique: true, sparse: true },
@@ -62,7 +63,7 @@ const orderSchema = new mongoose.Schema(
     gatewayRequestHash: { type: String },
     customer: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", default: null },
     paymentStatus: { type: String, enum: ["pending", "paid", "collected"], default: "pending" },
-    // Set when the order is confirmed (COD confirmed, or online payment verified).
+    // Set when online payment is verified as successful.
     // Drives the admin new-order alert; pending/failed payments never get one.
     placedAt: { type: Date, default: null },
     paidAt: { type: Date },

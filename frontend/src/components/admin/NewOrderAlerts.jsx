@@ -158,8 +158,8 @@ export default function NewOrderAlerts() {
             <div className="flex items-center gap-3">
               <span className="grid h-11 w-11 animate-pulse place-items-center rounded-full bg-primary text-primary-foreground"><BellRing className="h-5 w-5" /></span>
               <div>
-                <h2 className="font-display text-2xl leading-tight text-foreground">New order!</h2>
-                <p className="text-xs text-muted-foreground">{queue.length > 1 ? `${queue.length} orders waiting for a call` : "Call the customer to confirm"} · {current.orderNumber}</p>
+                <h2 className="font-display text-2xl leading-tight text-foreground">New paid order!</h2>
+                <p className="text-xs text-muted-foreground">{queue.length > 1 ? `${queue.length} orders waiting for a call` : "Payment received – call the customer to confirm"} · {current.orderNumber}</p>
               </div>
             </div>
 
@@ -169,7 +169,7 @@ export default function NewOrderAlerts() {
             </div>
 
             <dl className="mt-4 space-y-1.5 text-sm">
-              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Payment</dt><dd className="font-medium text-foreground">{current.paymentMethod === "cod" ? `Cash on Delivery – collect ${formatINRFromPaise(current.totalPaise)}` : `Paid online – ${formatINRFromPaise(current.totalPaise)}`}</dd></div>
+              <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Payment</dt><dd className="font-medium text-emerald-700">Paid online – {formatINRFromPaise(current.totalPaise)}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Items</dt><dd className="text-foreground">{current.itemCount}</dd></div>
               <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Deliver to</dt><dd className="text-right text-foreground">{current.address}</dd></div>
               {current.notes && <div className="flex justify-between gap-4"><dt className="text-muted-foreground">Notes</dt><dd className="text-right text-foreground">{current.notes}</dd></div>}

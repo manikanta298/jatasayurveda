@@ -8,6 +8,7 @@ const mongoSanitize = require("express-mongo-sanitize");
 
 const routes = require("./routes");
 const health = require("./utils/health");
+const { createTokenBucketLimiter } = require("./middleware/tokenBucket");
 const verifyOrigin = require("./middleware/verifyOrigin");
 const { notFound, errorHandler } = require("./middleware/errorHandler");
 
@@ -63,6 +64,24 @@ const corsMiddleware = cors({
 const ICICI_CALLBACK_PATH = /^\/api\/v1\/orders\/icici\/(return|advice)\/?$/;
 app.use((req, res, next) =>
   ICICI_CALLBACK_PATH.test(req.path) ? next() : corsMiddleware(req, res, next)
+);
+// Token-bucket rate limiting per visitor (IP), applied before bodies are parsed so
+// abusive traffic is rejected cheaply. ICICI's callbacks are never limited.
+const num = (v, d) => (Number(v) > 0 ? Number(v) : d);
+const apiLimiter = createTokenBucketLimiter({
+  name: "api",
+  capacity: num(process.env.RATE_LIMIT_BURST, 40),
+  refillPerMinute: num(process.env.RATE_LIMIT_PER_MIN, 120),
+  skip: (req) => req.method === "OPTIONS" || ICICI_CALLBACK_PATH.test(req.path),
+});
+const orderLimiter = createTokenBucketLimiter({
+  name: "order-create",
+  capacity: num(process.env.RATE_LIMIT_ORDER_BURST, 5),
+  refillPerMinute: num(process.env.RATE_LIMIT_ORDER_PER_MIN, 10),
+});
+app.use("/api", apiLimiter);
+app.use("/api/v1/orders", (req, res, next) =>
+  req.method === "POST" && req.path === "/" ? orderLimiter(req, res, next) : next()
 );
 app.use(express.json({ limit: "5mb" }));
 app.use(express.urlencoded({ extended: true }));

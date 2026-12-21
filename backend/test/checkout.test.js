@@ -11,7 +11,7 @@ const valid = {
   customerPhone: "98765 43210",
   shippingAddress: { line1: "12 MG Road", city: "Hyderabad", state: "Telangana", pincode: "500001" },
   cartItems: [{ productId: "507f1f77bcf86cd799439011", quantity: 1 }],
-  paymentMethod: "cod",
+  paymentMethod: "icici",
 };
 
 test("mobile numbers normalise to +91XXXXXXXXXX", () => {

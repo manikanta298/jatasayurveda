@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { monitorEventLoopDelay } = require("node:perf_hooks");
+const { getRateLimitStats } = require("../middleware/tokenBucket");
 
 // Shared boot/health state, updated by server.js as startup progresses.
 const state = {
@@ -63,6 +64,7 @@ async function metrics(req, res) {
     uptimeSec: Math.round(process.uptime()),
     startup: { ...state, timings: state.timings },
     db: await pingDb(),
+    rateLimit: getRateLimitStats(),
     eventLoopDelayMs: {
       mean: +(loop.mean / 1e6).toFixed(2),
       p99: +(loop.percentile(99) / 1e6).toFixed(2),

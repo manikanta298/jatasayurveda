@@ -30,8 +30,13 @@ function errorHandler(err, req, res, next) {
   statusCode = statusCode || 500;
   message = message || "Internal server error";
 
-  if (process.env.NODE_ENV !== "production") {
-    console.error(err);
+  // Always log server errors (with stack) so production failures such as SMTP
+  // or DB problems are visible in host logs. Expected 4xx client errors (e.g. a
+  // logged-out visitor hitting /auth/me) get a single quiet line in dev only.
+  if (statusCode >= 500) {
+    console.error(`[error] ${req.method} ${req.originalUrl} -> ${statusCode}:`, err.stack || err);
+  } else if (process.env.NODE_ENV !== "production") {
+    console.warn(`[warn] ${req.method} ${req.originalUrl} -> ${statusCode}: ${message}`);
   }
 
   res.status(statusCode).json({

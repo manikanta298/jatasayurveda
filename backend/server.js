@@ -6,6 +6,7 @@ const connectDB = require("./config/db");
 const ensureDefaultAdmin = require("./utils/ensureAdmin");
 const { startAgenda, stopAgenda } = require("./jobs/agenda");
 const health = require("./utils/health");
+const mailer = require("./config/mailer");
 require("./jobs/emailJobs"); // registers job definitions
 
 const PORT = process.env.PORT || 5000;
@@ -39,7 +40,8 @@ async function bootstrap() {
 
   // Admin seeding and the job queue are non-critical for serving traffic:
   // run them in parallel and log failures instead of taking the API down.
-  const [admin, agenda] = await Promise.allSettled([ensureDefaultAdmin(), startAgenda()]);
+  const [admin, agenda, smtp] = await Promise.allSettled([ensureDefaultAdmin(), startAgenda(), mailer.warmUp()]);
+  health.state.smtp = smtp.status === "fulfilled" ? smtp.value : "failed";
 
   health.state.admin = admin.status === "fulfilled" ? "ok" : "failed";
   if (admin.status === "rejected") console.error("[bootstrap] Admin setup failed:", admin.reason?.message);

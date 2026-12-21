@@ -18,8 +18,9 @@ async function sendMail({ to, subject, html, text }) {
     throw new Error(`SMTP verification failed: ${err.message}`);
   }
 
+  let info;
   try {
-    await transporter.sendMail({
+    info = await transporter.sendMail({
       from: `"${process.env.SMTP_FROM_NAME || "JATAS Ayurveda"}" <${process.env.SMTP_FROM_EMAIL || process.env.SMTP_USER}>`,
       to,
       subject,
@@ -31,7 +32,10 @@ async function sendMail({ to, subject, html, text }) {
     throw err;
   }
 
-  console.log(`[email] Sent "${subject}" to ${to}`);
+  console.log(
+    `[email] Sent "${subject}" to ${to} | accepted=${JSON.stringify(info.accepted)} ` +
+      `rejected=${JSON.stringify(info.rejected)} | ${info.response}`
+  );
   return { delivered: true };
 }
 

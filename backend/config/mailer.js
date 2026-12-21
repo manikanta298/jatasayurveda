@@ -51,4 +51,24 @@ function invalidate() {
   verified = false;
 }
 
-module.exports = { isConfigured, getVerifiedTransporter, invalidate };
+// Warm the SMTP connection at startup (background, never fatal) so the first
+// OTP email isn't slowed by the handshake, and misconfigured credentials show
+// up in the startup log instead of on a customer's first reset attempt.
+async function warmUp() {
+  if (!isConfigured()) {
+    console.warn("[email] SMTP_USER/SMTP_PASS not set - emails will only be logged to console");
+    return "skipped";
+  }
+  const t0 = Date.now();
+  try {
+    await getVerifiedTransporter();
+    console.log(`[email] SMTP ready (${process.env.SMTP_HOST || "smtp.gmail.com"}) in ${Date.now() - t0}ms`);
+    return "ok";
+  } catch (err) {
+    invalidate();
+    console.error(`[email] SMTP check failed: ${err.message}`);
+    return "failed";
+  }
+}
+
+module.exports = { isConfigured, getVerifiedTransporter, invalidate, warmUp };

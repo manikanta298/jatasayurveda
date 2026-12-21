@@ -31,6 +31,7 @@ async function sendMail({ to, subject, html, text }) {
     throw err;
   }
 
+  console.log(`[email] Sent "${subject}" to ${to}`);
   return { delivered: true };
 }
 

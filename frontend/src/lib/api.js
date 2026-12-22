@@ -33,7 +33,28 @@ export const api = axios.create({
   withCredentials: true, // sends the httpOnly JWT cookie set by customer auth
 });
 
+// Anonymous per-browser id so the server's rate limiter can give each visitor their
+// own allowance even when many people share one IP (office, college, mobile carrier).
+// It is not a credential and carries no personal data.
+function getVisitorId() {
+  try {
+    let id = localStorage.getItem("jata_visitor_id");
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem("jata_visitor_id", id);
+    }
+    return id;
+  } catch {
+    return "";
+  }
+}
+
 api.interceptors.request.use((config) => {
+  const visitorId = getVisitorId();
+  if (visitorId) {
+    config.headers = config.headers || {};
+    config.headers["X-Visitor-Id"] = visitorId;
+  }
   if (customerAuthToken) {
     config.headers = config.headers || {};
     if (!config.headers.Authorization) {

@@ -76,6 +76,56 @@ function createTokenBucketLimiter({
   return middleware;
 }
 
+// Collapses an IP to the unit a single visitor can realistically control:
+// IPv4 -> the address itself; IPv6 -> its /64 (users get a whole /64, so
+// rotating addresses inside it must not mint fresh buckets).
+function ipKey(ip) {
+  const raw = String(ip || "unknown");
+  const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(raw);
+  if (mapped) return mapped[1];
+  if (!raw.includes(":")) return raw;
+  const [head, tail = ""] = raw.split("::");
+  const headParts = head ? head.split(":") : [];
+  const tailParts = tail ? tail.split(":") : [];
+  const missing = raw.includes("::") ? 8 - headParts.length - tailParts.length : 0;
+  const groups = [...headParts, ...Array(Math.max(0, missing)).fill("0"), ...tailParts];
+  return `${groups.slice(0, 4).map((g) => g.toLowerCase().replace(/^0+(?=.)/, "")).join(":")}::/64`;
+}
+
+const VISITOR_ID = /^[A-Za-z0-9-]{16,64}$/;
+
+// Two-layer limiter that stays fair on shared networks:
+//  1. visitor bucket: keyed by IP + the browser's anonymous X-Visitor-Id, so people
+//     behind one office/college/carrier IP each get their own allowance.
+//     Requests without a valid id share one bucket per IP (less trusted).
+//  2. IP ceiling: a much larger bucket per IP (v6: per /64). A bot that rotates
+//     visitor ids still cannot exceed this, so fake-traffic protection holds.
+// `allowlist` IPs (e.g. your own office) bypass both.
+function createVisitorLimiter({ name, visitor, ip, allowlist = [], skip = () => false, now }) {
+  const allowed = new Set(allowlist);
+  const bypass = (req) => skip(req) || allowed.has(req.ip);
+  const perVisitor = createTokenBucketLimiter({
+    name: `${name}:visitor`,
+    ...visitor,
+    now,
+    skip: bypass,
+    keyFn: (req) => {
+      const id = req.get?.("x-visitor-id") ?? req.headers?.["x-visitor-id"];
+      return VISITOR_ID.test(id || "") ? `${ipKey(req.ip)}|${id}` : ipKey(req.ip);
+    },
+  });
+  const perIp = createTokenBucketLimiter({
+    name: `${name}:ip`,
+    ...ip,
+    now,
+    skip: bypass,
+    keyFn: (req) => ipKey(req.ip),
+  });
+  const middleware = (req, res, next) => perVisitor(req, res, (err) => (err ? next(err) : perIp(req, res, next)));
+  middleware.stop = () => { perVisitor.stop(); perIp.stop(); };
+  return middleware;
+}
+
 function getRateLimitStats() {
   const out = {};
   for (const [name, s] of registry) {
@@ -84,4 +134,4 @@ function getRateLimitStats() {
   return out;
 }
 
-module.exports = { createTokenBucketLimiter, getRateLimitStats };
+module.exports = { createTokenBucketLimiter, createVisitorLimiter, getRateLimitStats, ipKey };

@@ -1,4 +1,5 @@
 const Joi = require("joi");
+const { normalizeIndianMobile } = require("../utils/phone");
 
 // --- Admin auth -------------------------------------------------------
 const adminLogin = Joi.object({
@@ -7,28 +8,10 @@ const adminLogin = Joi.object({
 });
 
 // --- Customer auth ------------------------------------------------------
-const requestOtp = Joi.object({
-  email: Joi.string().trim().lowercase().email().required(),
-  purpose: Joi.string().valid("register", "reset").required(),
-});
-
-const customerRegister = Joi.object({
-  name: Joi.string().trim().min(1).max(120).required(),
-  email: Joi.string().trim().lowercase().email().required(),
-  password: Joi.string().min(8).max(128).required(),
-  otp: Joi.string().trim().length(6).pattern(/^\d+$/).required(),
-});
-
 const customerLogin = Joi.object({
   email: Joi.string().trim().lowercase().email().required(),
   password: Joi.string().min(1).required(),
   rememberMe: Joi.boolean().optional(),
-});
-
-const customerResetPassword = Joi.object({
-  email: Joi.string().trim().lowercase().email().required(),
-  otp: Joi.string().trim().length(6).pattern(/^\d+$/).required(),
-  newPassword: Joi.string().min(8).max(128).required(),
 });
 
 // --- Contact / Consultation form ----------------------------------------
@@ -70,32 +53,37 @@ const cartItem = Joi.object({
   return { ...value, productId: value.productId || value.product };
 }).unknown(true);
 
+// Checkout requires a full delivery address (the Order model requires the same fields).
+const checkoutAddressSchema = Joi.object({
+  line1: Joi.string().trim().min(3).max(200).required(),
+  line2: Joi.string().trim().allow("").max(200),
+  city: Joi.string().trim().min(2).max(120).required(),
+  state: Joi.string().trim().min(2).max(120).required(),
+  pincode: Joi.string().trim().pattern(/^\d{4,10}$/).required().messages({ "string.pattern.base": "Enter a valid pincode" }),
+  country: Joi.string().trim().allow("").max(120),
+}).unknown(true);
+
+const mobileNumber = Joi.string()
+  .trim()
+  .required()
+  .custom((value, helpers) => normalizeIndianMobile(value) || helpers.error("any.invalid"))
+  .messages({ "any.invalid": "Enter a valid 10-digit mobile number", "string.empty": "Mobile number is required" });
+
 const createOrder = Joi.object({
-  customerName: Joi.string().trim().min(1).max(120).required(),
+  customerName: Joi.string().trim().min(2).max(120).required(),
   customerEmail: Joi.string().trim().lowercase().email().required(),
-  customerPhone: Joi.string().trim().min(6).max(20).required(),
-  shippingAddress: addressSchema.required(),
+  customerPhone: mobileNumber,
+  shippingAddress: checkoutAddressSchema.required(),
+  captchaToken: Joi.string().allow("", null).max(4096).optional(),
   cartItems: Joi.array().items(cartItem).min(1).required(),
   couponCode: Joi.string().trim().uppercase().allow("", null).optional(),
   notes: Joi.string().trim().allow("").max(1000).optional(),
-  paymentMethod: Joi.string().trim().optional(),
-});
-
-// The browser verification endpoint is retained only for COD. ICICI Standard
-// Mode is completed by the signed browser return / Payment Advice and a
-// server-side STATUS check, so it must never be finalized through this API.
-const verifyPayment = Joi.object({
-  paymentMethod: Joi.string().valid("cod").required(),
-  gatewayOrderId: Joi.string().trim().required(),
+  paymentMethod: Joi.string().trim().valid("icici").optional(),
 });
 
 module.exports = {
   adminLogin,
-  requestOtp,
-  customerRegister,
   customerLogin,
-  customerResetPassword,
   contactSubmit,
   createOrder,
-  verifyPayment,
 };

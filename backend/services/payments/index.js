@@ -6,7 +6,6 @@ const ApiError = require("../../utils/ApiError");
 // shape. Nothing else in the app needs to know which gateways exist.
 const providers = {
   icici: require("./icici.provider"),
-  cod: require("./cod.provider"),
 };
 
 function getGateway(key) {

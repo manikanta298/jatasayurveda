@@ -19,6 +19,8 @@ async function finalizeOrderPayment({ order, verified, session }) {
   }
 
   order.status = verified.finalStatus;
+  // placedAt is set only when payment is confirmed, so the admin alert fires on success only.
+  if (verified.paid) order.placedAt = new Date();
   if (verified.paid) {
     order.paidAt = new Date();
     order.paymentStatus = "paid";
@@ -30,6 +32,7 @@ async function finalizeOrderPayment({ order, verified, session }) {
   });
   await order.save({ session });
 
+  // Rejected/cancelled payments stop here: no stock change and no alert.
   if (!verified.paid) return order;
 
   for (const item of order.items) {
@@ -52,7 +55,7 @@ async function finalizeOrderPayment({ order, verified, session }) {
       {
         type: "new_order",
         title: `New order ${order.orderNumber}`,
-        message: `${order.customerName} placed an order for ₹${(order.totalPaise / 100).toFixed(2)}`,
+        message: `${order.customerName} (${order.customerPhone}) paid ₹${(order.totalPaise / 100).toFixed(2)} online`,
         link: `/admin/orders/${order._id}`,
         recipientRoles: ["admin", "order_manager"],
       },
@@ -77,12 +80,12 @@ function escapeRegExp(value = "") {
 const paymentMethods = asyncHandler(async (req, res) => sendSuccess(res, 200, listEnabledGateways()));
 
 const createOrder = asyncHandler(async (req, res) => {
-  const { customerName, customerEmail, customerPhone, shippingAddress, cartItems, couponCode, notes, paymentMethod } = req.body;
+  const { customerName, customerEmail, customerPhone, shippingAddress, cartItems, couponCode, notes } = req.body;
   if (!customerName || !customerEmail || !customerPhone || !shippingAddress) {
     throw new ApiError(400, "Customer and shipping details are required");
   }
-  if (!paymentMethod) throw new ApiError(400, "paymentMethod is required");
-  const gateway = getGateway(paymentMethod);
+  // Online payment (ICICI) is the only method; the order is confirmed only after payment succeeds.
+  const gateway = getGateway("icici");
 
   const { items, subtotalPaise, shippingPaise, discountPaise, totalPaise, appliedCoupon } = await priceOrder({ cartItems, couponCode });
   const order = await Order.create({
@@ -117,27 +120,6 @@ const createOrder = asyncHandler(async (req, res) => {
     gatewayOrderId: gatewayResult.gatewayOrderId,
     gatewayConfig: gatewayResult.clientConfig,
   });
-});
-
-const verifyPayment = asyncHandler(async (req, res) => {
-  const { paymentMethod, gatewayOrderId, gatewayPaymentId, gatewaySignature } = req.body;
-  if (!paymentMethod || !gatewayOrderId) throw new ApiError(400, "paymentMethod and gatewayOrderId are required");
-  if (paymentMethod !== "cod") throw new ApiError(400, "ICICI payments are verified by the ICICI return/advice flow");
-
-  const gateway = getGateway(paymentMethod);
-  const session = await mongoose.startSession();
-  try {
-    const result = await session.withTransaction(async () => {
-      const order = await Order.findOne({ gatewayOrderId, paymentMethod: gateway.key }).session(session);
-      if (!order) throw new ApiError(404, "Order not found for this payment");
-      if (order.status !== "created") return order;
-      const verified = await gateway.verifyPayment({ order, payload: { gatewayOrderId, gatewayPaymentId, gatewaySignature } });
-      return finalizeOrderPayment({ order, verified, session });
-    });
-    return sendSuccess(res, 200, { orderNumber: result.orderNumber, status: result.status });
-  } finally {
-    session.endSession();
-  }
 });
 
 const iciciStart = asyncHandler(async (req, res) => {
@@ -259,6 +241,35 @@ const listMyOrders = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, orders);
 });
 
+// GET /api/v1/orders/admin/alerts?after=<ISO date>
+// Confirmed orders placed after the given time, oldest first. Polled by the admin
+// panel to ring the alert and show the customer's number to the receptionist.
+const newOrderAlerts = asyncHandler(async (req, res) => {
+  const after = new Date(String(req.query.after || ""));
+  if (Number.isNaN(after.getTime())) throw new ApiError(400, "A valid 'after' date is required");
+  const orders = await Order.find({ placedAt: { $gt: after } })
+    .sort("placedAt")
+    .limit(20)
+    .select("orderNumber customerName customerPhone totalPaise paymentMethod paymentStatus placedAt items shippingAddress notes");
+  return sendSuccess(
+    res,
+    200,
+    orders.map((o) => ({
+      id: o._id,
+      orderNumber: o.orderNumber,
+      customerName: o.customerName,
+      customerPhone: o.customerPhone,
+      totalPaise: o.totalPaise,
+      paymentMethod: o.paymentMethod,
+      paymentStatus: o.paymentStatus,
+      placedAt: o.placedAt,
+      itemCount: o.items.reduce((n, i) => n + i.quantity, 0),
+      address: [o.shippingAddress?.line1, o.shippingAddress?.city, o.shippingAddress?.pincode].filter(Boolean).join(", "),
+      notes: o.notes || "",
+    }))
+  );
+});
+
 const listOrders = asyncHandler(async (req, res) => {
   const page = Math.max(parseInt(req.query.page, 10) || 1, 1);
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
@@ -294,17 +305,4 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, order);
 });
 
-const updatePaymentStatus = asyncHandler(async (req, res) => {
-  const { paymentStatus } = req.body;
-  if (paymentStatus !== "collected") throw new ApiError(400, "Only COD collection can be manually marked as Collected");
-  const order = await Order.findById(req.params.id);
-  if (!order) throw new ApiError(404, "Order not found");
-  if (order.paymentMethod !== "cod") throw new ApiError(400, "Only Cash on Delivery orders can be marked Collected");
-  order.paymentStatus = "collected";
-  order.collectedAt = new Date();
-  order.collectedBy = req.user._id;
-  await order.save();
-  return sendSuccess(res, 200, order);
-});
-
-module.exports = { paymentMethods, iciciDiagnostics, createOrder, verifyPayment, iciciStart, iciciReturn, iciciAdvice, getByOrderNumber, listOrders, getOrderById, updateOrderStatus, updatePaymentStatus, listMyOrders };
+module.exports = { paymentMethods, iciciDiagnostics, createOrder, iciciStart, iciciReturn, iciciAdvice, getByOrderNumber, newOrderAlerts, listOrders, getOrderById, updateOrderStatus, listMyOrders };

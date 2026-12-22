@@ -7,6 +7,7 @@ const ensureDefaultAdmin = require("./utils/ensureAdmin");
 const { startAgenda, stopAgenda } = require("./jobs/agenda");
 const health = require("./utils/health");
 const mailer = require("./config/mailer");
+const { isCaptchaEnforced } = require("./middleware/verifyCaptcha");
 require("./jobs/emailJobs"); // registers job definitions
 
 const PORT = process.env.PORT || 5000;
@@ -64,6 +65,10 @@ function start() {
       `[server] JATA Ayurveda API listening on port ${PORT} (${process.env.NODE_ENV || "development"}) ` +
         `in ${health.state.timings.listening}ms`
     );
+    health.state.captcha = isCaptchaEnforced() ? "enforced" : "disabled";
+    if (!isCaptchaEnforced()) {
+      console.warn("[captcha] TURNSTILE_SECRET_KEY is not set - checkout CAPTCHA is NOT enforced");
+    }
     health.startHeartbeat();
     bootstrap();
   });

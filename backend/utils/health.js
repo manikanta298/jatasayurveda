@@ -1,5 +1,6 @@
 const mongoose = require("mongoose");
 const { monitorEventLoopDelay } = require("node:perf_hooks");
+const { getRateLimitStats } = require("../middleware/tokenBucket");
 
 // Shared boot/health state, updated by server.js as startup progresses.
 const state = {
@@ -9,6 +10,7 @@ const state = {
   admin: "pending", // pending | ok | failed
   agenda: "pending", // pending | ok | failed
   smtp: "pending", // pending | ok | failed | skipped
+  captcha: "disabled", // enforced | disabled (no TURNSTILE_SECRET_KEY)
   timings: {}, // phase -> ms since process start
 };
 
@@ -51,7 +53,7 @@ async function readiness(req, res) {
   res.status(ready ? 200 : 503).json({
     status: ready ? "ready" : "not_ready",
     db,
-    startup: { db: state.db, admin: state.admin, agenda: state.agenda, smtp: state.smtp },
+    startup: { db: state.db, admin: state.admin, agenda: state.agenda, smtp: state.smtp, captcha: state.captcha },
   });
 }
 
@@ -62,6 +64,7 @@ async function metrics(req, res) {
     uptimeSec: Math.round(process.uptime()),
     startup: { ...state, timings: state.timings },
     db: await pingDb(),
+    rateLimit: getRateLimitStats(),
     eventLoopDelayMs: {
       mean: +(loop.mean / 1e6).toFixed(2),
       p99: +(loop.percentile(99) / 1e6).toFixed(2),

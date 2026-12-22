@@ -31,19 +31,15 @@ export const submitContact = (payload) => api.post("/contact", payload).then(unw
 export const validateCoupon = (code, subtotalPaise) =>
   api.post("/coupons/validate", { code, subtotalPaise }).then(unwrap);
 
-// --- Orders / checkout (gateway-agnostic: Razorpay, Cash on Delivery, ICICI Bank) ---
+// --- Orders / checkout (online payment via ICICI Bank only) ---
 export const listPaymentMethods = () => api.get("/orders/payment-methods").then(unwrap);
 export const createOrder = (payload) => api.post("/orders", payload).then(unwrap);
-export const verifyPayment = (payload) => api.post("/orders/verify", payload).then(unwrap);
 export const getOrderByNumber = (orderNumber, verify = {}) =>
   api.get(`/orders/${orderNumber}`, { params: verify }).then(unwrap);
 export const listMyOrders = () => api.get("/orders/my").then(unwrap);
 
-// --- Customer accounts (email-OTP registration + Google sign-in, separate from staff auth) ---
-export const sendCustomerOtp = (payload) => api.post("/customers/auth/otp/send", payload).then(unwrap);
-export const registerCustomer = (payload) => api.post("/customers/auth/register", payload).then(unwrap);
+// --- Customer accounts (login for existing accounts + Google sign-in; checkout works as guest) ---
 export const loginCustomer = (payload) => api.post("/customers/auth/login", payload).then(unwrap);
-export const resetCustomerPassword = (payload) => api.post("/customers/auth/reset-password", payload).then(unwrap);
 export const googleLoginCustomer = (payload) => api.post("/customers/auth/google", payload).then(unwrap);
 export const logoutCustomer = () => api.post("/customers/auth/logout").then(unwrap);
 export const getCurrentCustomer = () => api.get("/customers/auth/me").then(unwrap);
@@ -66,10 +62,10 @@ export const updateAdminUser = (id, payload) => api.patch(`/users/${id}`, payloa
 export const deleteAdminUser = (id) => api.delete(`/users/${id}`).then(unwrap);
 
 // --- Admin: orders ---
+export const getNewOrderAlerts = (after) => api.get("/orders/admin/alerts", { params: { after } }).then(unwrap);
 export const listAdminOrders = (params = {}) => api.get("/orders/admin/all", { params }).then(unwrapWithMeta);
 export const getAdminOrder = (id) => api.get(`/orders/admin/${id}`).then(unwrap);
 export const updateOrderStatus = (id, payload) => api.patch(`/orders/admin/${id}/status`, payload).then(unwrap);
-export const updateOrderPaymentStatus = (id, paymentStatus) => api.patch(`/orders/admin/${id}/payment-status`, { paymentStatus }).then(unwrap);
 
 // --- Admin: dashboard ---
 export const getDashboardSummary = () => api.get("/dashboard/summary").then(unwrap);

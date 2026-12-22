@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { CheckCircle2, Package, ArrowRight } from "lucide-react";
@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { getOrderByNumber } from "@/lib/queries";
 import { formatINRFromPaise } from "@/lib/format";
+import { useCart } from "@/lib/cart";
 
 const STATUS_MESSAGES = {
   created: "Awaiting payment confirmation.",
@@ -33,6 +34,13 @@ export default function OrderTracking() {
     queryKey: ["order", orderNumber, email],
     queryFn: () => getOrderByNumber(orderNumber, email ? { email } : {}),
   });
+
+  // Online payment redirects away from checkout, so the cart is emptied here
+  // once the payment is confirmed (never before, so a failed payment keeps the cart).
+  const { clear } = useCart();
+  useEffect(() => {
+    if (order?.paymentStatus === "paid") clear();
+  }, [order?.paymentStatus, clear]);
 
   if (isLoading) return null;
 

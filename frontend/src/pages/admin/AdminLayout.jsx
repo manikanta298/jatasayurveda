@@ -10,6 +10,7 @@ import { getMe, logout } from "@/lib/queries";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import logo from "@/assets/logos/jata-logo.png";
+import NewOrderAlerts from "@/components/admin/NewOrderAlerts";
 
 const NAV = [
   { to: "/admin", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -55,6 +56,8 @@ export default function AdminLayout() {
   }
 
   const isStaff = user.roles?.some((r) => STAFF_ROLES.includes(r));
+  // The alerts endpoint is limited to these roles server-side as well.
+  const canSeeOrderAlerts = user.roles?.some((r) => ["admin", "order_manager"].includes(r));
 
   async function handleSignOut() {
     await qc.cancelQueries();
@@ -105,6 +108,7 @@ export default function AdminLayout() {
                 );
               })}
             </nav>
+            {canSeeOrderAlerts && <NewOrderAlerts />}
             <div className="mt-4 border-t border-border pt-4">
               <Link to="/" className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-muted-foreground hover:bg-muted">
                 <ExternalLink className="h-4 w-4" /> View site

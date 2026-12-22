@@ -3,8 +3,6 @@ const { OAuth2Client } = require("google-auth-library");
 const ApiError = require("../utils/ApiError");
 const { sendSuccess } = require("../utils/ApiResponse");
 const Customer = require("../models/Customer");
-const OtpCode = require("../models/OtpCode");
-const { sendMail } = require("../services/email");
 const {
   signCustomerToken,
   setCustomerAuthCookie,
@@ -42,85 +40,6 @@ function clientIp(req) {
   return req.ip || req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "";
 }
 
-function otpEmail(code) {
-  return {
-    subject: "Your JATAS Ayurveda verification code",
-    text: `Your verification code is ${code}. It expires in ${Number(process.env.OTP_TTL_MINUTES) || 10} minutes.`,
-    html: `<p>Your verification code is:</p><p style="font-size:28px;font-weight:700;letter-spacing:4px">${code}</p><p>It expires in ${Number(process.env.OTP_TTL_MINUTES) || 10} minutes. If you didn't request this, you can ignore this email.</p>`,
-  };
-}
-
-// POST /api/v1/customers/auth/otp/send  { email, purpose }
-// purpose: "register" (new account activation) or "reset" (forgot password).
-const sendOtp = asyncHandler(async (req, res) => {
-  const { email, purpose } = req.body;
-  if (!email || !["register", "reset"].includes(purpose)) {
-    throw new ApiError(400, "A valid email and purpose ('register' or 'reset') are required");
-  }
-  const normalizedEmail = String(email).toLowerCase().trim();
-
-  const existing = await Customer.findOne({ email: normalizedEmail });
-  if (purpose === "register" && existing?.emailVerified) {
-    throw new ApiError(409, "An account with this email already exists. Try logging in instead.");
-  }
-  if (purpose === "reset" && !existing) {
-    return sendSuccess(res, 200, { sent: true });
-  }
-
-  const { code } = await OtpCode.createFor(normalizedEmail, purpose);
-  const { subject, text, html } = otpEmail(code);
-  await sendMail({ to: normalizedEmail, subject, text, html });
-
-  return sendSuccess(res, 200, { sent: true });
-});
-
-const register = asyncHandler(async (req, res) => {
-  const { name, email, password, otp } = req.body;
-  if (!name || !email || !password || !otp) {
-    throw new ApiError(400, "Name, email, password and the verification code are required");
-  }
-  if (String(password).length < 8) throw new ApiError(400, "Password must be at least 8 characters");
-
-  const normalizedEmail = String(email).toLowerCase().trim();
-  const otpRecord = await OtpCode.findOne({ email: normalizedEmail, purpose: "register", consumedAt: null });
-  if (!otpRecord) throw new ApiError(400, "No pending verification code for this email. Please request a new one.");
-  if (otpRecord.attempts >= 5) throw new ApiError(429, "Too many incorrect attempts. Please request a new code.");
-
-  const validCode = await otpRecord.compareCode(String(otp));
-  if (!validCode) {
-    otpRecord.attempts += 1;
-    await otpRecord.save();
-    throw new ApiError(400, "Incorrect verification code");
-  }
-  otpRecord.consumedAt = new Date();
-  await otpRecord.save();
-
-  let customer = await Customer.findOne({ email: normalizedEmail });
-  const passwordHash = await Customer.hashPassword(password);
-
-  if (customer) {
-    if (customer.emailVerified) throw new ApiError(409, "An account with this email already exists.");
-    customer.name = String(name).trim();
-    customer.passwordHash = passwordHash;
-    customer.emailVerified = true;
-  } else {
-    customer = new Customer({
-      name: String(name).trim(),
-      email: normalizedEmail,
-      passwordHash,
-      emailVerified: true,
-    });
-  }
-
-  customer.recordDevice(req.headers["user-agent"], clientIp(req));
-  customer.lastLoginAt = new Date();
-  await customer.save();
-
-  const token = signCustomerToken(customer._id, true, customer.tokenVersion);
-  setCustomerAuthCookie(res, token, req, true);
-  return sendSuccess(res, 201, { customer: publicCustomer(customer), token });
-});
-
 const login = asyncHandler(async (req, res) => {
   const { email, password, rememberMe } = req.body;
   if (!email || !password) throw new ApiError(400, "Email and password are required");
@@ -130,9 +49,6 @@ const login = asyncHandler(async (req, res) => {
   if (!customer || !customer.isActive || !(await customer.comparePassword(password))) {
     throw new ApiError(401, "Invalid email or password");
   }
-  if (!customer.emailVerified) {
-    throw new ApiError(403, "Please verify your email first — check the code we sent when you registered.");
-  }
 
   customer.recordDevice(req.headers["user-agent"], clientIp(req));
   customer.lastLoginAt = new Date();
@@ -141,39 +57,6 @@ const login = asyncHandler(async (req, res) => {
   const token = signCustomerToken(customer._id, Boolean(rememberMe), customer.tokenVersion);
   setCustomerAuthCookie(res, token, req, Boolean(rememberMe));
   return sendSuccess(res, 200, { customer: publicCustomer(customer), token });
-});
-
-const resetPassword = asyncHandler(async (req, res) => {
-  const { email, otp, newPassword } = req.body;
-  if (!email || !otp || !newPassword) {
-    throw new ApiError(400, "Email, verification code and a new password are required");
-  }
-  if (String(newPassword).length < 8) throw new ApiError(400, "Password must be at least 8 characters");
-
-  const normalizedEmail = String(email).toLowerCase().trim();
-  const otpRecord = await OtpCode.findOne({ email: normalizedEmail, purpose: "reset", consumedAt: null });
-  if (!otpRecord) throw new ApiError(400, "No pending reset code for this email. Please request a new one.");
-  if (otpRecord.attempts >= 5) throw new ApiError(429, "Too many incorrect attempts. Please request a new code.");
-
-  const validCode = await otpRecord.compareCode(String(otp));
-  if (!validCode) {
-    otpRecord.attempts += 1;
-    await otpRecord.save();
-    throw new ApiError(400, "Incorrect verification code");
-  }
-  otpRecord.consumedAt = new Date();
-  await otpRecord.save();
-
-  const customer = await Customer.findOne({ email: normalizedEmail });
-  if (!customer || !customer.isActive) throw new ApiError(400, "Could not reset the password for this email.");
-
-  customer.passwordHash = await Customer.hashPassword(newPassword);
-  customer.emailVerified = true;
-  customer.tokenVersion = (customer.tokenVersion || 0) + 1;
-  await customer.save();
-
-  clearCustomerAuthCookie(res, req);
-  return sendSuccess(res, 200, { reset: true });
 });
 
 const googleLogin = asyncHandler(async (req, res) => {
@@ -286,4 +169,4 @@ const updateProfile = asyncHandler(async (req, res) => {
   return sendSuccess(res, 200, publicCustomer(customer));
 });
 
-module.exports = { sendOtp, register, login, resetPassword, googleLogin, logout, me, updateProfile };
+module.exports = { login, googleLogin, logout, me, updateProfile };

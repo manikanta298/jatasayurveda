@@ -39,9 +39,6 @@ export function SiteNav() {
 
   function openAuth(tab) {
     setOpen(false);
-    // Also mark the auto-popup as "shown" so it doesn't pop up on top of a
-    // modal the person opened manually (e.g. from the profile menu).
-    sessionStorage.setItem("jata_auth_popup_shown", "1");
     setAuthModal({ open: true, tab });
   }
 
@@ -51,24 +48,6 @@ export function SiteNav() {
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
-
-  // Auto-open the sign-in/sign-up popup 10 seconds after the site loads, but
-  // only once: skip it entirely for signed-in customers, and only ever show
-  // it once per browser session (sessionStorage flag) so it doesn't nag on
-  // every page navigation or repeat visit within the same session. The
-  // popup itself always keeps its normal X close button (from the shared
-  // Dialog component), so closing it is always one click away.
-  useEffect(() => {
-    if (customer) return undefined;
-    if (sessionStorage.getItem("jatas_auth_popup_shown")) return undefined;
-
-    const timer = setTimeout(() => {
-      sessionStorage.setItem("jatas_auth_popup_shown", "1");
-      setAuthModal({ open: true, tab: "login" });
-    }, 10000);
-
-    return () => clearTimeout(timer);
-  }, [customer]);
 
   useEffect(() => {
     if (!open) return undefined;
